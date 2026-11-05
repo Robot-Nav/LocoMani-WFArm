@@ -1,0 +1,7 @@
+# Standalone deployment; Isaac Lab and RSL-RL are not required.
+mujoco>=3.2.7,<4
+numpy>=1.24
+torch>=2.6
+pyyaml>=6
+# Linux gamepad input (imported only with --gamepad).
+evdev>=1.7; sys_platform == "linux"

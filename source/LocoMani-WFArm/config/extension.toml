@@ -1,0 +1,37 @@
+[package]
+
+# Semantic Versioning is used: https://semver.org/
+version = "0.1.0"
+
+# Description
+category = "isaaclab"
+readme  = "README.md"
+
+title = "LocoMani-WFArm"
+author = "Junjie Zhu"
+maintainer = "Junjie Zhu <zzzjierobot@gmail.com>"
+description="LocoMani-WFArm: wheel-legged locomotion and manipulation research built on Isaac Lab."
+# Upstream authorship is retained; derivative repository URL below.
+repository = "https://github.com/Robot-Nav/LocoMani-WFArm"
+keywords = ["legged", "manipulation", "locomotion", "reinforcement-learning", "isaaclab"]
+
+[dependencies]
+"isaaclab" = {}
+"isaaclab_assets" = {}
+"isaaclab_mimic" = {}
+"isaaclab_rl" = {}
+"isaaclab_tasks" = {}
+# NOTE: Add additional dependencies here
+
+[[python.module]]
+# Compatibility identifier used by saved checkpoints and task configurations.
+name = "LeggedManip_Lab"
+
+[isaac_lab_settings]
+# TODO: Uncomment and list any apt dependencies here.
+#       If none, leave it commented out.
+# apt_deps = ["example_package"]
+# TODO: Uncomment and provide path to a ros_ws
+#       with rosdeps to be installed. If none,
+#       leave it commented out.
+# ros_ws = "path/from/extension_root/to/ros_ws"

@@ -1,0 +1,15 @@
+LocoMani-WFArm
+
+This project extends LeggedManip Lab:
+https://github.com/zzzJie-Robot/LeggedManip_Lab
+Copyright (c) 2025-2026, Junjie Zhu.
+
+Upstream copyright and Apache License 2.0 notices are retained. Additions include
+WF wheel-legged mobile-manipulation tasks, policy/training/evaluation tools,
+independent research experiments, and publication documentation/utilities.
+
+Retained upstream acknowledgements include robot_lab and unitree_mujoco.
+Isaac Lab, RSL-RL, PyTorch, MuJoCo and other dependencies retain their own
+licenses. No robot assets, CAD, meshes or private calibration bundles are
+included in this source distribution. This notice does not grant rights to
+excluded assets or imply endorsement by upstream authors.

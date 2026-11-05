@@ -1,0 +1,8 @@
+# Observation and action contracts are fixed to WF-ARM-TBOT Flat/WBC.
+mode: wbc  # Match the selected checkpoint; pass --checkpoint explicitly.
+duration: 60.0
+velocity: [0.0, 0.0, 0.0]  # vx, vy (must be zero), yaw rate
+gripper_opening: 0.04
+# null selects the default-pose TCP target, using the selected mode's frame.
+tcp_position: null
+seed: 42

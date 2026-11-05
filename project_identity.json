@@ -1,0 +1,12 @@
+{
+  "name": "LocoMani-WFArm",
+  "directory": ".",
+  "source_directory": "source/LocoMani-WFArm",
+  "distribution_name": "LocoMani-WFArm",
+  "upstream_repository": "https://github.com/zzzJie-Robot/LeggedManip_Lab",
+  "python_import_name": "LeggedManip_Lab",
+  "filesystem_aliases_required": false,
+  "filesystem_aliases": [],
+  "repository": "https://github.com/Robot-Nav/LocoMani-WFArm",
+  "visibility": "private"
+}
