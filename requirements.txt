@@ -1,0 +1,5 @@
+# Use the PyTorch build matching the target CPU or Isaac Lab CUDA environment.
+torch
+numpy>=1.24,<3
+mujoco>=3.2.7,<4
+toml>=0.10
