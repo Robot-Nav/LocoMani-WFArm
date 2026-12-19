@@ -1,6 +1,6 @@
 # WQAC · Wheeled Quadruped–Arm Coordination
 
-**English** · [简体中文](README_CN.md)　|　[IKQP-PPO](https://github.com/Robot-Nav/LocoMani-WFArm/tree/IKQP-PPO) · [WQM-MC](https://github.com/Robot-Nav/LocoMani-WFArm/tree/WQM-MC)
+**English** · [简体中文](README_CN.md)　|　[IK-QP-Duet](https://github.com/Robot-Nav/LocoMani-WFArm/tree/IK-QP-Duet) · [WQM-MC](https://github.com/Robot-Nav/LocoMani-WFArm/tree/WQM-MC)
 
 [![License](https://img.shields.io/badge/License-Apache%202.0-2563eb.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white)](https://www.python.org/)
@@ -8,7 +8,7 @@
 [![Isaac Lab](https://img.shields.io/badge/Isaac%20Lab-2.3.2-598000?logo=nvidia&logoColor=white)](https://github.com/isaac-sim/IsaacLab)
 [![MuJoCo](https://img.shields.io/badge/MuJoCo-3.x-007C83)](https://github.com/google-deepmind/mujoco)
 
-四轮足机械臂移动操作训练框架，包含 IKQP-PPO（全身逆运动学、在线二次规划与残差强化学习）、WQM-MC（22 维全身策略、师生训练与双 Critic PPO），支持 Isaac Lab 训练与 MuJoCo 跨仿真评测。
+四轮足机械臂移动操作训练框架，包含 IK-QP-Duet（全身逆运动学、在线二次规划与横滚、俯仰二维引导的残差 PPO）、WQM-MC（22 维全身策略、师生训练与双 Critic PPO），支持 Isaac Lab 训练与 MuJoCo 跨仿真评测。
 
 Imagine moving the base forward 10 cm while keeping a tool over a mark on a workbench. On a level floor, with the heading fixed, the arm must move the tool back 10 cm relative to the base. Turning, pitching or slipping changes the compensation required.
 
@@ -16,9 +16,9 @@ WQAC studies this problem with a W2 wheeled quadruped and a six-axis Piper-X arm
 
 ## Choose a branch
 
-`main` hosts the bilingual project overview. Each training branch contains one complete control stack, its simulation interfaces and a launcher. Checkpoint formats and observations differ between branches.
+The repository has two training branches. The default branch, `IK-QP-Duet`, learns corrections to a model-based controller. Choose `WQM-MC` to train a whole-body policy directly. Both branches include a bilingual guide, simulation interfaces and a launcher. Their checkpoint formats and observations differ.
 
-| | [IKQP-PPO · V1](https://github.com/Robot-Nav/LocoMani-WFArm/tree/IKQP-PPO) | [WQM-MC · V2](https://github.com/Robot-Nav/LocoMani-WFArm/tree/WQM-MC) |
+| | [IK-QP-Duet · V1](https://github.com/Robot-Nav/LocoMani-WFArm/tree/IK-QP-Duet) | [WQM-MC · V2](https://github.com/Robot-Nav/LocoMani-WFArm/tree/WQM-MC) |
 | --- | --- | --- |
 | Research question | How much can a learned residual improve a working controller? | Can one policy coordinate the wheels, legs and arm while following a tool trajectory? |
 | Policy output | 10 corrections to posture preferences and base velocity | 22 actions for 12 leg joints, four wheels and six arm joints |
@@ -30,11 +30,13 @@ Both stacks issue commands at 50 Hz, using 16 physics substeps per control cycle
 
 ## Algorithms
 
-### IKQP-PPO · Whole-body IK, online QP and residual PPO
+### IK-QP-Duet · Whole-body IK, online QP and residual PPO
 
-The [planner](https://github.com/Robot-Nav/LocoMani-WFArm/blob/IKQP-PPO/wqac/v1/planner.py) considers straight approaches, in-place yaw and combinations of the two. It solves inverse kinematics at arrival and at the far end of the requested stroke. Analytical leg IK eliminates the stance joints, leaving nine variables for roll, pitch, body height and the six arm joints.
+In this project, **Duet** refers to the two axes of body attitude guidance, roll and pitch. A [single actor](https://github.com/Robot-Nav/LocoMani-WFArm/blob/IK-QP-Duet/wqac/v1/policy.py) outputs all ten residuals. Two critics estimate returns for TCP tracking and base motion separately.
 
-The [online solver](https://github.com/Robot-Nav/LocoMani-WFArm/blob/IKQP-PPO/wqac/v1/solver.py) linearizes TCP motion about the nominal posture and solves a box-constrained quadratic program.
+The [planner](https://github.com/Robot-Nav/LocoMani-WFArm/blob/IK-QP-Duet/wqac/v1/planner.py) considers straight approaches, in-place yaw and combinations of the two. It solves inverse kinematics at arrival and at the far end of the requested stroke. Analytical leg IK eliminates the stance joints, leaving nine variables for roll, pitch, body height and the six arm joints.
+
+The [online solver](https://github.com/Robot-Nav/LocoMani-WFArm/blob/IK-QP-Duet/wqac/v1/solver.py) linearizes TCP motion about the nominal posture and solves a box-constrained quadratic program.
 
 $$
 \begin{aligned}
@@ -88,10 +90,10 @@ Both implementations use $\gamma=0.99$ and $\lambda=0.95$. A time limit bootstra
 
 ### 1. Get the training source
 
-Choose one command and enter the corresponding `ikqp-ppo` or `wqm-mc` directory. Run the remaining commands from that checkout.
+Choose one command and enter the corresponding `ik-qp-duet` or `wqm-mc` directory. Run the remaining commands from that checkout.
 
 ```bash
-git clone --depth 1 --branch IKQP-PPO https://github.com/Robot-Nav/LocoMani-WFArm.git ikqp-ppo
+git clone --depth 1 --branch IK-QP-Duet https://github.com/Robot-Nav/LocoMani-WFArm.git ik-qp-duet
 git clone --depth 1 --branch WQM-MC https://github.com/Robot-Nav/LocoMani-WFArm.git wqm-mc
 ```
 
@@ -128,7 +130,7 @@ For V1, `arm_keepout_m` holds four arm clearance radii. The three `height_cap` e
 Run the command for your branch. These two-iteration checks exercise sampling, updates and export. They skip model selection, so they do not create `best.pt`.
 
 ```bash
-# IKQP-PPO
+# IK-QP-Duet
 bash scripts/wqac.sh v1 train --backend mujoco --num-envs 8 --iterations 2 --eval-every 0
 
 # WQM-MC
@@ -145,7 +147,7 @@ export WF_ISAAC_ROOT=/path/to/isaacsim
 export WF_ISAACLAB_ROOT=/path/to/IsaacLab
 ```
 
-**IKQP-PPO** runs the same replay tasks with zero residuals and with the selected checkpoint.
+**IK-QP-Duet** runs the same replay tasks with zero residuals and with the selected checkpoint.
 
 ```bash
 bash scripts/wqac.sh v1 train --backend isaac --num-envs 32 --iterations 3000 --output logs/v1-run

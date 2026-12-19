@@ -1,6 +1,6 @@
 # WQAC · 四轮足机械臂移动操作
 
-[English](README.md) · **简体中文**　|　[IKQP-PPO](https://github.com/Robot-Nav/LocoMani-WFArm/tree/IKQP-PPO) · [WQM-MC](https://github.com/Robot-Nav/LocoMani-WFArm/tree/WQM-MC)
+[English](README.md) · **简体中文**　|　[IK-QP-Duet](https://github.com/Robot-Nav/LocoMani-WFArm/tree/IK-QP-Duet) · [WQM-MC](https://github.com/Robot-Nav/LocoMani-WFArm/tree/WQM-MC)
 
 [![License](https://img.shields.io/badge/License-Apache%202.0-2563eb.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white)](https://www.python.org/)
@@ -8,7 +8,7 @@
 [![Isaac Lab](https://img.shields.io/badge/Isaac%20Lab-2.3.2-598000?logo=nvidia&logoColor=white)](https://github.com/isaac-sim/IsaacLab)
 [![MuJoCo](https://img.shields.io/badge/MuJoCo-3.x-007C83)](https://github.com/google-deepmind/mujoco)
 
-四轮足机械臂移动操作训练框架，包含 IKQP-PPO（全身逆运动学、在线二次规划与残差强化学习）、WQM-MC（22 维全身策略、师生训练与双 Critic PPO），支持 Isaac Lab 训练与 MuJoCo 跨仿真评测。
+四轮足机械臂移动操作训练框架，包含 IK-QP-Duet（全身逆运动学、在线二次规划与横滚、俯仰二维引导的残差 PPO）、WQM-MC（22 维全身策略、师生训练与双 Critic PPO），支持 Isaac Lab 训练与 MuJoCo 跨仿真评测。
 
 底盘向前走 10 厘米，夹爪还要对准工作台上的同一个点。车身水平直行时，机械臂需要相对机身向后补偿 10 厘米。遇到转弯、俯仰或轮胎打滑，补偿方向和幅度都会变化。
 
@@ -16,9 +16,9 @@
 
 ## 两条训练路线
 
-`main` 提供中英文说明。两个训练分支分别包含本版源码、仿真接口和启动脚本，任选其一即可。模型权重和观测格式互不通用。
+仓库有两个训练分支。默认分支 `IK-QP-Duet` 在全身控制器上学习残差，`WQM-MC` 直接训练全身策略。两个分支都包含中英文说明、源码、仿真接口和启动脚本，模型权重和观测格式互不通用。
 
-|  | [IKQP-PPO · V1](https://github.com/Robot-Nav/LocoMani-WFArm/tree/IKQP-PPO) | [WQM-MC · V2](https://github.com/Robot-Nav/LocoMani-WFArm/tree/WQM-MC) |
+|  | [IK-QP-Duet · V1](https://github.com/Robot-Nav/LocoMani-WFArm/tree/IK-QP-Duet) | [WQM-MC · V2](https://github.com/Robot-Nav/LocoMani-WFArm/tree/WQM-MC) |
 | --- | --- | --- |
 | 研究问题 | 全身控制器已经可以跟踪目标时，学习还能改善多少？ | 直接学习轮、腿和臂的动作，能否在移动中跟踪工具轨迹？ |
 | 策略输出 | 10 维残差，修正姿态偏好和底盘速度 | 22 维全身动作，12 个腿关节、4 个轮子、6 个臂关节 |
@@ -30,11 +30,13 @@
 
 ## 控制与学习
 
-### IKQP-PPO · 全身 IK、在线 QP 与残差 PPO
+### IK-QP-Duet · 全身 IK、在线 QP 与残差 PPO
 
-[规划器](https://github.com/Robot-Nav/LocoMani-WFArm/blob/IKQP-PPO/wqac/v1/planner.py)枚举直行、原地偏航及组合路线，在预期的接近终点和作业行程另一端求解逆运动学（IK）。腿部解析 IK 将支撑约束下的腿关节表示为机身姿态的函数，留下横滚、俯仰、高度及六个臂关节，共九个变量。
+本项目中的 **Duet** 指机身横滚和俯仰的二维姿态引导。[单个 Actor](https://github.com/Robot-Nav/LocoMani-WFArm/blob/IK-QP-Duet/wqac/v1/policy.py) 输出全部 10 维残差，两个 Critic 分别估计末端跟踪和底盘运动的回报。
 
-[在线求解器](https://github.com/Robot-Nav/LocoMani-WFArm/blob/IKQP-PPO/wqac/v1/solver.py)在名义姿态附近求解带上下界的二次规划。
+[规划器](https://github.com/Robot-Nav/LocoMani-WFArm/blob/IK-QP-Duet/wqac/v1/planner.py)枚举直行、原地偏航及组合路线，在预期的接近终点和作业行程另一端求解逆运动学（IK）。腿部解析 IK 将支撑约束下的腿关节表示为机身姿态的函数，留下横滚、俯仰、高度及六个臂关节，共九个变量。
+
+[在线求解器](https://github.com/Robot-Nav/LocoMani-WFArm/blob/IK-QP-Duet/wqac/v1/solver.py)在名义姿态附近求解带上下界的二次规划。
 
 $$
 \begin{aligned}
@@ -88,10 +90,10 @@ $$
 
 ### 1. 获取源码
 
-下列命令任选一条，然后进入对应的 `ikqp-ppo` 或 `wqm-mc` 目录。后续命令均在所选分支根目录运行。
+下列命令任选一条，然后进入对应的 `ik-qp-duet` 或 `wqm-mc` 目录。后续命令均在所选分支根目录运行。
 
 ```bash
-git clone --depth 1 --branch IKQP-PPO https://github.com/Robot-Nav/LocoMani-WFArm.git ikqp-ppo
+git clone --depth 1 --branch IK-QP-Duet https://github.com/Robot-Nav/LocoMani-WFArm.git ik-qp-duet
 git clone --depth 1 --branch WQM-MC https://github.com/Robot-Nav/LocoMani-WFArm.git wqm-mc
 ```
 
@@ -128,7 +130,7 @@ V1 的 `arm_keepout_m` 对应四个臂部包络半径，`height_cap` 依次给�
 只运行所在分支对应的命令。两轮短测检查采样、参数更新和导出，不做选模，不生成 `best.pt`。
 
 ```bash
-# IKQP-PPO
+# IK-QP-Duet
 bash scripts/wqac.sh v1 train --backend mujoco --num-envs 8 --iterations 2 --eval-every 0
 
 # WQM-MC
@@ -145,7 +147,7 @@ export WF_ISAAC_ROOT=/path/to/isaacsim
 export WF_ISAACLAB_ROOT=/path/to/IsaacLab
 ```
 
-**IKQP-PPO** 的两条回放命令使用相同任务，分别测量零残差和选出的策略。
+**IK-QP-Duet** 的两条回放命令使用相同任务，分别测量零残差和选出的策略。
 
 ```bash
 bash scripts/wqac.sh v1 train --backend isaac --num-envs 32 --iterations 3000 --output logs/v1-run
