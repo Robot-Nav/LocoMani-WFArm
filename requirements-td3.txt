@@ -1,2 +1,0 @@
-# Optional asymmetric TD3 backend; install in the selected training environment.
-stable-baselines3>=2.4,<3

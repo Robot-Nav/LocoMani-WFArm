@@ -1,147 +1,181 @@
-# LocoMani-WFArm
+# WQAC · Wheeled Quadruped–Arm Coordination
 
+**English** · [简体中文](README_CN.md)　|　[IKQP-PPO](https://github.com/Robot-Nav/LocoMani-WFArm/tree/IKQP-PPO) · [WQM-MC](https://github.com/Robot-Nav/LocoMani-WFArm/tree/WQM-MC)
+
+[![License](https://img.shields.io/badge/License-Apache%202.0-2563eb.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white)](https://www.python.org/)
-[![Isaac Lab](https://img.shields.io/badge/Isaac%20Lab-RL%20Training-76B900)](https://github.com/isaac-sim/IsaacLab)
-[![PyTorch](https://img.shields.io/badge/PyTorch-Policy%20Learning-EE4C2C?logo=pytorch&logoColor=white)](https://pytorch.org/)
-[![MuJoCo](https://img.shields.io/badge/MuJoCo-Sim2Sim-009688)](https://mujoco.org/)
-[![PPO](https://img.shields.io/badge/Algorithm-PPO-6554C0)](https://arxiv.org/abs/1707.06347)
-[![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
+[![PyTorch](https://img.shields.io/badge/PyTorch-2.7-EE4C2C?logo=pytorch&logoColor=white)](https://pytorch.org/)
+[![Isaac Lab](https://img.shields.io/badge/Isaac%20Lab-2.3.2-598000?logo=nvidia&logoColor=white)](https://github.com/isaac-sim/IsaacLab)
+[![MuJoCo](https://img.shields.io/badge/MuJoCo-3.x-007C83)](https://github.com/google-deepmind/mujoco)
 
-**[English](README.md) | [简体中文](README_CN.md)** · [中文项目分析](PROJECT_ANALYSIS_CN.md) · [Documentation](docs/README.md)
+四轮足机械臂移动操作训练框架，包含 IKQP-PPO（全身逆运动学、在线二次规划与残差强化学习）、WQM-MC（22 维全身策略、师生训练与双 Critic PPO），支持 Isaac Lab 训练与 MuJoCo 跨仿真评测。
 
-Reinforcement learning for wheel-legged mobile manipulation. LocoMani-WFArm brings chassis velocity tracking, six-axis arm control, and gripper opening into a shared training and evaluation pipeline built on Isaac Lab, RSL-RL, and MuJoCo.
+Imagine moving the base forward 10 cm while keeping a tool over a mark on a workbench. On a level floor, with the heading fixed, the arm must move the tool back 10 cm relative to the base. Turning, pitching or slipping changes the compensation required.
 
-The code extends [LeggedManip Lab](https://github.com/zzzJie-Robot/LeggedManip_Lab). The distribution is named `LocoMani-WFArm`; the Python package remains `LeggedManip_Lab` for task and checkpoint compatibility. Upstream copyright notices and the Apache-2.0 license are retained.
+WQAC studies this problem with a W2 wheeled quadruped and a six-axis Piper-X arm. Each run measures both tool center point (TCP) tracking and actual base motion. When a task calls for travel, a robot that keeps the tool steady by standing still fails the motion test.
 
-## Repository scope
+## Choose a branch
 
-This is a **source-only distribution**: training code, task configurations, evaluation tools, tests, and documentation. Robot URDF/USD/MJCF files, meshes, CAD, calibration bundles, generated workspaces, checkpoints, logs, videos, and historical reports are excluded. Simulation requires a compatible asset bundle supplied separately; policy replay also requires your own checkpoint and its saved configuration. See [asset setup](docs/ASSETS.md).
+`main` hosts the bilingual project overview. Each training branch contains one complete control stack, its simulation interfaces and a launcher. Checkpoint formats and observations differ between branches.
 
-This repository does not ship a pretrained policy or certify physical robot performance. Evaluation scripts report measurements for a particular model, configuration, and test protocol.
+| | [IKQP-PPO · V1](https://github.com/Robot-Nav/LocoMani-WFArm/tree/IKQP-PPO) | [WQM-MC · V2](https://github.com/Robot-Nav/LocoMani-WFArm/tree/WQM-MC) |
+| --- | --- | --- |
+| Research question | How much can a learned residual improve a working controller? | Can one policy coordinate the wheels, legs and arm while following a tool trajectory? |
+| Policy output | 10 corrections to posture preferences and base velocity | 22 actions for 12 leg joints, four wheels and six arm joints |
+| Goals | Fixed 6D pose, planned approach and reciprocating travel | 3D position or 6D pose, with a commanded base velocity or autonomous approach |
+| Without a checkpoint | Planner, inverse kinematics, online QP and wheel control with zero residuals | Zero normalized actions with the low-level drives active |
+| Model selection | The initial zero-residual controller can win | Only trained students are eligible |
 
-## What is included
+Both stacks issue commands at 50 Hz, using 16 physics substeps per control cycle. The experiments cover short motions on level ground with a fixed gripper opening. Grasping, contact-force regulation and hardware accuracy remain unverified. The repository ships source code without trained weights.
 
-| Component | Purpose | Entry point |
-|---|---|---|
-| Isaac Lab tasks | Parallel Flat and WBC training | `scripts/rsl_rl/train.py` |
-| WF policy | 23 motor commands, optional split base/arm heads and velocity observer | `scripts/rsl_rl/wf_actor.py` |
-| Grouped PPO | Shared whole-body advantage, branch likelihoods, optional KL protection | `scripts/rsl_rl/wf_grouped_ppo.py` |
-| Workspace learning | Collision-checked target generation and supervised initialization | `scripts/build_wf_arm_workspace.py` |
-| MuJoCo | Checkpoint inference and independent physical metrics | `mujoco/deploy/deploy_mujoco/wf_arm_tbot/` |
-| Rough experiment | Terrain-aware critic and Flat behavior retention | `experiments/rough/` |
-| Workspace coverage | Empirical reachable-space sampling | `experiments/workspace90/` |
-| Duet experiment | Separate locomotion/coordinator policies; unvalidated research code | `experiments/duet_wbc/` |
+## Algorithms
 
-The inherited configurations cover AGO-Z1, B1-Z1, B2-Z1, GO1-ARX5, GO1-WX250S, GO2-ARX5, and GO2-PIPER. Their robot assets are also excluded. The WF extension registers `WF-ARM-TBOT-Flat`, `WF-ARM-TBOT-WBC`, and their `-Play` variants. Rough is registered separately by its experiment entry point.
+### IKQP-PPO · Whole-body IK, online QP and residual PPO
 
-## Control and learning
+The [planner](https://github.com/Robot-Nav/LocoMani-WFArm/blob/IKQP-PPO/wqac/v1/planner.py) considers straight approaches, in-place yaw and combinations of the two. It solves inverse kinematics at arrival and at the far end of the requested stroke. Analytical leg IK eliminates the stance joints, leaving nine variables for roll, pitch, body height and the six arm joints.
 
-The WF action vector contains 12 leg position commands, 4 wheel velocity commands, 6 arm position commands, and 1 gripper opening command. The gripper command drives two finger joints, so the physical joint count differs from the action count.
-
-Each policy observation frame has 91 values: angular velocity, gravity projection, 20 position channels, 24 joint velocities, 23 previous actions, velocity/TCP/gripper commands, and TCP feedback. Three term-wise histories form the **273-dimensional actor input**. The baseline critic has **122 inputs**, including simulator linear velocity, effort, and wheel contact forces. Continuous wheel angles are omitted from position feedback.
-
-The baseline physics timestep is 5 ms with four substeps per policy action: **50 Hz control**. Saved checkpoints may select an explicit integration profile while retaining the same control period.
-
-For PPO, the clipped objective is
+The [online solver](https://github.com/Robot-Nav/LocoMani-WFArm/blob/IKQP-PPO/wqac/v1/solver.py) linearizes TCP motion about the nominal posture and solves a box-constrained quadratic program.
 
 $$
-L_{\mathrm{clip}}(\theta)=\mathbb{E}_t\left[\min\left(r_t(\theta)\hat A_t,\operatorname{clip}(r_t(\theta),1-\epsilon,1+\epsilon)\hat A_t\right)\right],
-\qquad r_t=\frac{\pi_\theta(a_t\mid o_t)}{\pi_{\theta_{\mathrm{old}}}(a_t\mid o_t)}.
+\begin{aligned}
+\min_{\Delta q}\quad &
+\tfrac12 \lVert W(J\Delta q-e)\rVert_2^2
++ \tfrac12 \Delta q^\top D\Delta q
++ \tfrac12(\Delta q-r)^\top P(\Delta q-r)\\
+\text{s.t.}\quad & l \leq \Delta q \leq u .
+\end{aligned}
 $$
 
-The optional grouped variant sums clipped objectives over base, arm, and gripper likelihoods, using the same whole-body advantage. It also supports branch-specific gradient limits, learning rates, and KL-based step rollback/backtracking. These options are training variants, not a claim of equivalence to standard joint-likelihood PPO.
+$J$ is the TCP Jacobian and $e$ is the feedback-corrected pose error. $W$ weights the task dimensions, $D$ adds damping and $P$ sets the cost of departing from the preferred posture. Eight policy outputs adjust roll, pitch and arm preferences in $r$. The height entry stays zero. The other two outputs correct forward and yaw velocities. Rate limits, support checks and collision checks apply to the resulting commands.
 
-In Flat mode, TCP pose is expressed relative to the arm base. WF WBC uses arm-base-relative X/Y and orientation, with world height measured relative to the environment origin. The complete derivation, reward definitions, GAE, kinematics, and limitations are in the [Chinese analysis](PROJECT_ANALYSIS_CN.md) and [frame guide](docs/WBC_MIXED_FRAME.md).
+Rejected goals stay in the evaluation denominator. To judge the value of learning, compare planning coverage, execution success and tracking error on requests completed by both policies.
 
-## Installation
+### WQM-MC · Teacher–student training and whole-body PPO
 
-Use a dedicated Isaac Lab environment. The existing code targets an Isaac Sim 5.1 / Python 3.11 generation of the framework; compatibility depends on both the Isaac Lab revision and the RSL-RL API. The WF config has older `ActorCritic` and newer separate actor/critic schema branches; the inherited seven-platform configs use the newer schema. Custom WF optimizer hooks still depend on RSL-RL internals. An unpinned current `main` checkout is not a reproducible environment.
+A [single actor](https://github.com/Robot-Nav/LocoMani-WFArm/blob/WQM-MC/wqac/v2/policy.py) learns leg and arm position offsets and wheel speeds from random initialization. It has no IK or QP path and no pre-fitted target-to-action mapping.
 
-Follow the [official Isaac Lab installation guide](https://isaac-sim.github.io/IsaacLab/main/source/setup/installation/index.html), then use a compatible revision and record its commit. See the [dependency and compatibility guide](docs/INSTALLATION.md) before changing simulator or RSL-RL versions.
+The teacher uses an encoder $E_\phi$ to learn 32 latent features from privileged simulator observations. The student inherits the action network. With the teacher encoder frozen, the student estimator $G_\psi$ predicts those features from ten frames of commands, IMU readings, joint feedback and previous actions.
 
-From this repository root, inside that environment:
+$$
+z_t=E_\phi(s_t^{\mathrm{priv}}),\qquad
+\hat z_t=G_\psi(o_{t-9:t}),\qquad
+L_{\mathrm{est}}=\frac{1}{32}
+\left\lVert \hat z_t-\operatorname{stopgrad}(z_t)\right\rVert_2^2 .
+$$
+
+PPO continues to optimize the action network during student training. At inference, the student takes 118 features per frame, flattened from oldest to newest into 1,180 inputs.
+
+The [manipulation reward](https://github.com/Robot-Nav/LocoMani-WFArm/blob/WQM-MC/wqac/v2/task.py) gives orientation more weight as position accuracy improves and also scores TCP velocity. Locomotion rewards depend on speed, signed travel, support, slip and power. The curriculum gradually introduces turns, stops, moving targets, short lateral shifts and autonomous reaches. Continuous sideways travel remains unverified.
+
+### Two critics, one policy update
+
+The locomotion and manipulation critics each produce a generalized advantage estimate (GAE). Each stream is standardized over active samples before taking their mean. The clipped PPO objective uses the joint action likelihood ratio $\rho_t$.
+
+$$
+\bar A_t=\frac12\sum_{k\in\{\mathrm{tcp},\mathrm{base}\}}
+\frac{A_t^k-\mu_k}{\max(\sigma_k,10^{-5})},\qquad
+\rho_t=\frac{\pi_\theta(a_t\mid o_t)}{\pi_{\mathrm{old}}(a_t\mid o_t)} .
+$$
+
+$$
+L_{\mathrm{clip}}=\mathbb{E}_t\left[
+\min\left(\rho_t\bar A_t,\operatorname{clip}(\rho_t,0.8,1.2)\bar A_t\right)\right].
+$$
+
+Both implementations use $\gamma=0.99$ and $\lambda=0.95$. A time limit bootstraps from the last observation before reset. A terminal failure contributes no future value. Normalizing the streams separately reduces the influence of their different reward scales.
+
+## Running the code
+
+### 1. Get the training source
+
+Choose one command and enter the corresponding `ikqp-ppo` or `wqm-mc` directory. Run the remaining commands from that checkout.
 
 ```bash
-git clone https://github.com/Robot-Nav/LocoMani-WFArm.git
-cd LocoMani-WFArm
-python -m pip install -e source/LocoMani-WFArm
+git clone --depth 1 --branch IKQP-PPO https://github.com/Robot-Nav/LocoMani-WFArm.git ikqp-ppo
+git clone --depth 1 --branch WQM-MC https://github.com/Robot-Nav/LocoMani-WFArm.git wqm-mc
+```
+
+### 2. Prepare the environment and robot assets
+
+| Workflow | Dependencies |
+| --- | --- |
+| CPU training and replay | Python 3.11, PyTorch, NumPy and MuJoCo 3.x |
+| Parallel GPU training | CUDA-enabled PyTorch, Isaac Sim and Isaac Lab, with MuJoCo in the same environment |
+| Training curves | Optional TensorBoard, enabled with `--tensorboard` |
+
+The local checks used Python 3.11, PyTorch 2.7, NumPy 1.26, MuJoCo 3.10, Isaac Sim 5.1 and Isaac Lab 2.3.2. Install the appropriate PyTorch build for your device first.
+
+```bash
 python -m pip install -r requirements.txt
-python -m pip install -r requirements-dev.txt
+export WQAC_PYTHON="$(command -v python)"
+export WF_W2_ARM_ASSET_DIR=/path/to/w2-arm
 ```
 
-For standalone MuJoCo inference, install [its requirements](mujoco/deploy/deploy_mujoco/wf_arm_tbot/requirements.txt). TD3 comparisons additionally require `requirements-td3.txt`.
+**The public branches require a separately supplied robot bundle.** Use a model you have permission to run and preserve relative mesh paths. The command-line help works without a model. Physics simulation requires the following files.
 
-## Run
+| Path in the external bundle | Purpose |
+| --- | --- |
+| `urdf/w2-arm.urdf` and its referenced meshes | Kinematics, inertia, collisions and joint limits |
+| `config/robot.json` | Motor order and default joint positions |
+| `config/robot_calibration.json` | TCP parent link and offset |
+| `config/operating_limits.json` | Arm operating limits |
+| `config/wqac_training.json` | `initial_base_height_m` and `arm_joint2_upper_rad`. V1 also reads `arm_keepout_m`, `tool_keepout_m`, `height_cap`, `training_poses`, `route_pose` and `validation_pose` |
 
-First provide the private asset bundle. `WF_ARM_TBOT_ASSET_DIR` points to a bundle root containing `urdf/`, `config/`, `meshes/`, and its integrity-check tools. The external directory must be writable for conversion caches. The asset guide describes additional files required by workspace and historical-baseline workflows.
+For V1, `arm_keepout_m` holds four arm clearance radii. The three `height_cap` entries are the height intercept and the roll and pitch coefficients. Poses use `[x,y,z,qw,qx,qy,qz]` with metres and unit quaternions. `training_poses` is a list of poses. The route and validation entries each hold a single pose.
+
+### 3. Check the loop with MuJoCo
+
+Run the command for your branch. These two-iteration checks exercise sampling, updates and export. They skip model selection, so they do not create `best.pt`.
 
 ```bash
-export WF_ARM_TBOT_ASSET_DIR=/absolute/path/to/private/wf-arm-tbot
-python scripts/check_wf_arm_tbot.py
-python scripts/list_envs.py
+# IKQP-PPO
+bash scripts/wqac.sh v1 train --backend mujoco --num-envs 8 --iterations 2 --eval-every 0
+
+# WQM-MC
+bash scripts/wqac.sh v2 train --backend mujoco --num-envs 8 --iterations 2 \
+  --teacher-iterations 1 --target-mode mixed --eval-every 0
 ```
 
-Start with a small environment count, then scale to GPU capacity:
+### 4. Train in Isaac Lab and replay in MuJoCo
+
+Set the paths to the Isaac Sim directory containing `setup_conda_env.sh` and the Isaac Lab checkout containing `source/isaaclab`.
 
 ```bash
-python scripts/rsl_rl/train.py \
-  --task WF-ARM-TBOT-Flat --num_envs 64 --headless --max_iterations 1000
-
-python scripts/rsl_rl/train.py \
-  --task WF-ARM-TBOT-WBC --num_envs 64 --headless --max_iterations 1000
+export WF_ISAAC_ROOT=/path/to/isaacsim
+export WF_ISAACLAB_ROOT=/path/to/IsaacLab
 ```
 
-For resume, Play, and MuJoCo, set the checkpoint to your own model. It must have adjacent `params/agent.yaml` and `params/env.yaml` files and any referenced private workspace bank. Flat and WBC checkpoints use different frame conventions.
+**IKQP-PPO** runs the same replay tasks with zero residuals and with the selected checkpoint.
 
 ```bash
-export CHECKPOINT=/absolute/path/to/run/model_999.pt
-
-python scripts/rsl_rl/train.py \
-  --task WF-ARM-TBOT-WBC --num_envs 64 --headless \
-  --wf_init_checkpoint "$CHECKPOINT" --max_iterations 2000
-
-python scripts/rsl_rl/play.py \
-  --task WF-ARM-TBOT-WBC-Play --checkpoint "$CHECKPOINT" --num_envs 4
-
-python mujoco/deploy/deploy_mujoco/wf_arm_tbot/wf_arm_tbot.py \
-  --checkpoint "$CHECKPOINT" --mode wbc --headless --duration 20
+bash scripts/wqac.sh v1 train --backend isaac --num-envs 32 --iterations 3000 --output logs/v1-run
+bash scripts/wqac.sh v1 evaluate --backend mujoco
+bash scripts/wqac.sh v1 evaluate --backend mujoco --checkpoint logs/v1-run/best.pt
 ```
 
-Measure both yaw directions and both physics engines; inspect all gates in the output reports:
+**WQM-MC** trains the teacher for 3,000 of the 5,000 iterations and the student for the remaining 2,000. This example covers both position and pose requests. The last command asks the tool to move 4 cm forward, 2 cm left and 5 cm down from its starting point.
 
 ```bash
-python scripts/evaluate_wf.py \
-  --backend mujoco --checkpoint "$CHECKPOINT" --mode wbc \
-  --speed 0.2 --yaw 0.2 --duration 20 --seeds 3 --report outputs/eval_mujoco.json
+bash scripts/wqac.sh v2 train --backend isaac --num-envs 256 --iterations 5000 \
+  --teacher-iterations 3000 --target-mode mixed --output logs/v2-run
+bash scripts/wqac.sh v2 evaluate --checkpoint logs/v2-run/best.pt --paired --trace
+bash scripts/wqac.sh v2 evaluate --checkpoint logs/v2-run/best.pt --offset 0.04 0.02 -0.05
 ```
 
-Repeat with `--backend isaac`, and with `--mirror-yaw` for each backend. Folded-workspace policies additionally use `--folded-workspace`. These commands define a procedure; they do not guarantee that a trained candidate will pass.
+Use `--target-mode pose` for 6D poses (default), `xyz` for position alone or `mixed` for both. The perception source is independent of this choice. [TargetAdapter](https://github.com/Robot-Nav/LocoMani-WFArm/blob/WQM-MC/wqac/v2/targets.py) converts upstream goals into a fixed work frame. For a moving sensor, supply its transform at capture time. An absolute point alone cannot specify a displacement if the starting point is unknown.
 
-## Checks
+### 5. Inspect results
 
-The publication checks need no simulator or private assets:
+- `--output` starts a new directory. To resume, replace it with `--resume` and the existing directory. Keep the backend and training configuration unchanged. `--iterations` is the cumulative total.
+- Both branches save `latest.pt`. With validation enabled, V1 records selection in `best.json` and V2 in `selection.json`. V1 exports `wqac_actor.ts.pt` for use with its planner and controller. V2 exports `frame_encoder.pt`, `actor.pt` and `actor.json`.
+- Independent evaluation writes to `outputs/wqac/`. For V2, `--paired` repeats each request under a fixed disturbance and `--trace` saves time series. During commanded motion, at least 75% of moving frames must satisfy both TCP and velocity tolerances. The 35 mm position RMSE limit is an acceptance criterion. Read `report.json` for measured accuracy.
 
-```bash
-PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -m pytest -q tests/test_wf_acceptance.py tests/test_release.py
-python scripts/prepare_release.py
-python scripts/publish_github.py
-```
+## References and acknowledgements
 
-The second command creates the audited snapshot in `.release/LocoMani-WFArm/`; the third prints a publication plan without network writes. Asset-dependent regression tests require the matching private bundle and training dependencies. The Duet experiment is excluded from automated runtime checks because it has not been validated.
+WQAC extends Junjie Zhu’s [LeggedManip Lab](https://github.com/zzzJie-Robot/LeggedManip_Lab). We thank the [Isaac Lab](https://github.com/isaac-sim/IsaacLab), [MuJoCo](https://github.com/google-deepmind/mujoco), [PyTorch](https://pytorch.org/), robot_lab and unitree_mujoco communities.
 
-## Documentation
+- [PPO](https://arxiv.org/abs/1707.06347) and [GAE](https://arxiv.org/abs/1506.02438) underpin the policy updates and advantage estimates.
+- [WQM](https://arxiv.org/abs/2412.03012) informed the teacher–student design, whole-body action space and reward priorities.
+- [Multi-critic Learning](https://proceedings.mlr.press/v305/vijayan25a.html) informed the reward grouping and tool velocity objectives. WQM-MC uses two critics and adapts the observation and training setup to W2.
 
-- [中文项目分析：算法、公式、工程链路](PROJECT_ANALYSIS_CN.md)
-- [Installation and dependency matrix](docs/INSTALLATION.md)
-- [Private assets and reproducibility](docs/ASSETS.md)
-- [WF training and evaluation](docs/WF_ARM_TBOT_CN.md)
-- [Workspace learning](docs/WF_ARM_WORKSPACE_CN.md)
-- [Private GitHub publishing](docs/PUBLISHING.md)
-
-## License and acknowledgements
-
-Code is distributed under [Apache-2.0](LICENSE), subject to the retained upstream notices in [NOTICE](NOTICE). The code license does not grant rights to excluded robot assets or third-party models.
-
-This project builds on [LeggedManip Lab](https://github.com/zzzJie-Robot/LeggedManip_Lab) by Junjie Zhu, [Isaac Lab](https://github.com/isaac-sim/IsaacLab), [RSL-RL](https://github.com/leggedrobotics/rsl_rl), [PyTorch](https://pytorch.org/), and [MuJoCo](https://github.com/google-deepmind/mujoco). Upstream acknowledgements to [robot_lab](https://github.com/fan-ziqi/robot_lab) and [unitree_mujoco](https://github.com/unitreerobotics/unitree_mujoco) are retained. PPO follows [Schulman et al., 2017](https://arxiv.org/abs/1707.06347); advantage estimation follows [GAE](https://arxiv.org/abs/1506.02438). The independent Duet design is inspired by [RoboDuet](https://locomanip-duet.github.io/).
-
-Citation metadata is provided in [CITATION.cff](CITATION.cff). When using the inherited framework, also cite the upstream project.
+The source is distributed under the [Apache License 2.0](LICENSE) with the [upstream notices](NOTICE). External robot models, meshes and calibration data remain under their respective owners’ terms.
